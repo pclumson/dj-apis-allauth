@@ -5,11 +5,10 @@ from rest_framework import serializers
 # Import is needed only if we are using social login, in which
 # case the allauth.socialaccount will be declared
 if 'allauth.socialaccount' in settings.INSTALLED_APPS:
-    from allauth.socialaccount.helpers import complete_social_login
     from allauth.socialaccount.models import SocialToken
     from allauth.socialaccount.providers.oauth.client import OAuthError, get_token_prefix
 
-    from dj_apis_allauth.registration.serializers import SocialConnectMixin
+    from dj_apis_allauth.registration.serializers import SocialConnectMixin, perform_social_login
 
 
 class TwitterLoginSerializer(serializers.Serializer):
@@ -69,7 +68,7 @@ class TwitterLoginSerializer(serializers.Serializer):
 
         try:
             login = self.get_social_login(adapter, app, token, access_token)
-            complete_social_login(request, login)
+            perform_social_login(request, login)
         except OAuthError as e:
             raise serializers.ValidationError(str(e)) from e
 
@@ -135,7 +134,7 @@ class MicrosoftLoginSerializer(serializers.Serializer):
 
         try:
             login = self.get_social_login(adapter, app, token, access_token)
-            complete_social_login(request, login)
+            perform_social_login(request, login)
         except OAuthError as e:
             raise serializers.ValidationError(str(e)) from e
 

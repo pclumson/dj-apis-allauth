@@ -21,6 +21,29 @@ except ImportError:
     raise ImportError('allauth needs to be added to INSTALLED_APPS.') from None
 
 
+# allauth redirects to these pages after processing a social login. An API has no
+# use for the redirects, so projects don't need to have the pages either.
+ALLAUTH_REDIRECT_VIEWS = ('socialaccount_signup', 'socialaccount_connections', 'account_inactive')
+
+
+def perform_social_login(request, login):
+    """
+    Have allauth process the social login, without requiring `allauth.urls`.
+    """
+    try:
+        response = complete_social_login(request, login)
+    except NoReverseMatch as ex:
+        # Anything else, such as a missing page for the link in the confirmation
+        # e-mail, is a mistake in the project's URLs that has to be reported.
+        if not any(f"'{name}'" in str(ex) for name in ALLAUTH_REDIRECT_VIEWS):
+            raise
+        response = None
+
+    if not login.user.is_active:
+        raise serializers.ValidationError(_('User account is disabled.'))
+    return response
+
+
 class SocialAccountSerializer(serializers.ModelSerializer):
     """
     serialize allauth SocialAccounts for use with a REST API
@@ -155,7 +178,7 @@ class SocialLoginSerializer(serializers.Serializer):
                 login = self.get_social_login(adapter, app, social_token, response={'id_token': id_token})
             else:
                 login = self.get_social_login(adapter, app, social_token, token)
-            ret = complete_social_login(request, login)
+            ret = perform_social_login(request, login)
         except (HTTPError, OAuth2Error) as ex:
             raise serializers.ValidationError(_('Incorrect value')) from ex
 

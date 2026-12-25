@@ -43,16 +43,12 @@ all providers and how to register with them.
    :caption: urls.py
 
    urlpatterns = [
-       path('accounts/', include('allauth.urls')),
        # ... the URLs from the installation guide
        path('auth/google/', GoogleLogin.as_view(), name='google_login'),
    ]
 
-.. important::
-
-   Social login needs allauth's own URLs. Without them, some logins fail with a
-   server error, such as when the e-mail address is already in use. Put them
-   first, so that they don't replace your URLs of the same name.
+Keep ``dj_apis_allauth.registration.urls`` from the installation guide, as the
+confirmation e-mails need it. You don't need allauth's own URLs.
 
 3. Log in
 ---------
