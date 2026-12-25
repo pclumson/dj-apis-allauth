@@ -31,6 +31,8 @@ copybutton_prompt_text = '$ '
 # -- Options for HTML output
 
 html_theme = 'furo'
+# Copied as is: redirects from pages that have moved
+html_extra_path = ['_extra']
 html_title = f'{project} {version}'
 html_theme_options = {
     'source_repository': 'https://github.com/pclumson/dj-apis-allauth/',
