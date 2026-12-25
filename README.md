@@ -10,6 +10,16 @@ So I have started this project to help the Good cause of Open Source Software gr
 So anybody that uses this package and willing to help maintain it is more than welcom to fork it and make a pull request.
 Thanks.
 
+# What 3.0.0 improves
+
+The same requests, sent to 2.0.0 and to 3.0.0. See the [changelog](CHANGELOG.md) for the full list.
+
+![Responses of 2.0.0 and 3.0.0 to the same five requests](docs/images/before-after-3.0.0.png)
+
+Registration through allauth, which could not be imported in 2.0.0:
+
+![The registration endpoint in the browsable API](docs/images/registration-3.0.0.png)
+
 # The regular django api token with user's info
 
 
