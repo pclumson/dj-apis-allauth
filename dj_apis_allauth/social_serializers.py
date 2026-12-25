@@ -2,13 +2,12 @@ from django.conf import settings
 from django.http import HttpRequest
 from rest_framework import serializers
 
-
 # Import is needed only if we are using social login, in which
 # case the allauth.socialaccount will be declared
 if 'allauth.socialaccount' in settings.INSTALLED_APPS:
     from allauth.socialaccount.helpers import complete_social_login
     from allauth.socialaccount.models import SocialToken
-    from allauth.socialaccount.providers.oauth.client import OAuthError
+    from allauth.socialaccount.providers.oauth.client import OAuthError, get_token_prefix
 
     from dj_apis_allauth.registration.serializers import SocialConnectMixin
 
@@ -60,7 +59,8 @@ class TwitterLoginSerializer(serializers.Serializer):
         access_token = attrs.get('access_token')
         token_secret = attrs.get('token_secret')
 
-        request.session['oauth_api.twitter.com_access_token'] = {
+        token_prefix = get_token_prefix(adapter.access_token_url)
+        request.session[f'oauth_{token_prefix}_access_token'] = {
             'oauth_token': access_token,
             'oauth_token_secret': token_secret,
         }
@@ -71,7 +71,7 @@ class TwitterLoginSerializer(serializers.Serializer):
             login = self.get_social_login(adapter, app, token, access_token)
             complete_social_login(request, login)
         except OAuthError as e:
-            raise serializers.ValidationError(str(e))
+            raise serializers.ValidationError(str(e)) from e
 
         if not login.is_existing:
             login.lookup()
@@ -137,7 +137,7 @@ class MicrosoftLoginSerializer(serializers.Serializer):
             login = self.get_social_login(adapter, app, token, access_token)
             complete_social_login(request, login)
         except OAuthError as e:
-            raise serializers.ValidationError(str(e))
+            raise serializers.ValidationError(str(e)) from e
 
         if not login.is_existing:
             login.lookup()

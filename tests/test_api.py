@@ -1,27 +1,23 @@
 import json
 
-from allauth.account import app_settings as allauth_account_settings
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core import mail
 from django.core.exceptions import ImproperlyConfigured
 from django.test import TestCase, modify_settings, override_settings
+from django.urls import reverse
 from django.utils.encoding import force_str
+from jwt import decode as decode_jwt
 from rest_framework import status
 from rest_framework.test import APIRequestFactory
+from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
+
 from dj_apis_allauth.app_settings import api_settings
-from dj_apis_allauth.registration.views import RegisterView
 from dj_apis_allauth.models import get_token_model
+from dj_apis_allauth.registration.views import RegisterView
+
 from .mixins import TestsMixin
 from .utils import override_api_settings
-
-try:
-    from django.urls import reverse
-except ImportError:  # pragma: no cover
-    from django.core.urlresolvers import reverse  # noqa
-
-from jwt import decode as decode_jwt
-from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 
 
 class TESTTokenObtainPairSerializer(TokenObtainPairSerializer):
@@ -79,15 +75,15 @@ class APIBasicTests(TestsMixin, TestCase):
             from allauth.account.utils import user_pk_to_url_str
             result['uid'] = user_pk_to_url_str(user)
         else:
-            from django.utils.encoding import force_bytes
             from django.contrib.auth.tokens import default_token_generator
+            from django.utils.encoding import force_bytes
             from django.utils.http import urlsafe_base64_encode
             result['uid'] = urlsafe_base64_encode(force_bytes(user.pk))
         result['token'] = default_token_generator.make_token(user)
         return result
 
     @override_settings(
-        ACCOUNT_AUTHENTICATION_METHOD=allauth_account_settings.AuthenticationMethod.EMAIL
+        ACCOUNT_LOGIN_METHODS={'email'}
     )
     def test_login_failed_email_validation(self):
         payload = {
@@ -99,7 +95,7 @@ class APIBasicTests(TestsMixin, TestCase):
         self.assertEqual(resp.json['non_field_errors'][0], 'Must include "email" and "password".')
 
     @override_settings(
-        ACCOUNT_AUTHENTICATION_METHOD=allauth_account_settings.AuthenticationMethod.USERNAME
+        ACCOUNT_LOGIN_METHODS={'username'}
     )
     def test_login_failed_username_validation(self):
         payload = {
@@ -111,7 +107,7 @@ class APIBasicTests(TestsMixin, TestCase):
         self.assertEqual(resp.json['non_field_errors'][0], 'Must include "username" and "password".')
 
     @override_settings(
-        ACCOUNT_AUTHENTICATION_METHOD=allauth_account_settings.AuthenticationMethod.USERNAME_EMAIL
+        ACCOUNT_LOGIN_METHODS={'username', 'email'}
     )
     def test_login_failed_username_email_validation(self):
         payload = {
@@ -156,7 +152,7 @@ class APIBasicTests(TestsMixin, TestCase):
         self.post(self.login_url, data={}, status_code=400)
 
     @override_settings(
-        ACCOUNT_AUTHENTICATION_METHOD=allauth_account_settings.AuthenticationMethod.EMAIL
+        ACCOUNT_LOGIN_METHODS={'email'}
     )
     def test_allauth_login_with_email(self):
         payload = {
@@ -535,7 +531,7 @@ class APIBasicTests(TestsMixin, TestCase):
 
     @override_settings(
         ACCOUNT_EMAIL_VERIFICATION='mandatory',
-        ACCOUNT_EMAIL_REQUIRED=True,
+        ACCOUNT_SIGNUP_FIELDS=['email*', 'username*', 'password1*', 'password2*'],
         ACCOUNT_EMAIL_CONFIRMATION_HMAC=False,
     )
     def test_registration_with_email_verification(self):
@@ -687,7 +683,7 @@ class APIBasicTests(TestsMixin, TestCase):
     @override_settings(
         REST_FRAMEWORK=dict(
             DEFAULT_AUTHENTICATION_CLASSES=[
-                'dj_rest_auth.jwt_auth.JWTCookieAuthentication',
+                'dj_apis_allauth.jwt_auth.JWTCookieAuthentication',
             ],
         ),
     )
@@ -747,7 +743,7 @@ class APIBasicTests(TestsMixin, TestCase):
     @override_settings(
         REST_FRAMEWORK=dict(
             DEFAULT_AUTHENTICATION_CLASSES=[
-                'dj_rest_auth.jwt_auth.JWTCookieAuthentication',
+                'dj_apis_allauth.jwt_auth.JWTCookieAuthentication',
             ],
         ),
     )
@@ -764,7 +760,7 @@ class APIBasicTests(TestsMixin, TestCase):
         self.assertEqual('access' in self.response.json.keys(), True)
         self.token = self.response.json['access']
         claims = decode_jwt(self.token, settings.SECRET_KEY, algorithms='HS256')
-        self.assertEqual(claims['user_id'], 1)
+        self.assertEqual(str(claims['user_id']), '1')
         self.assertEqual(claims['name'], 'person')
         self.assertEqual(claims['email'], 'person1@world.com')
 
@@ -773,7 +769,7 @@ class APIBasicTests(TestsMixin, TestCase):
     @override_settings(
         REST_FRAMEWORK=dict(
             DEFAULT_AUTHENTICATION_CLASSES=[
-                'dj_rest_auth.jwt_auth.JWTCookieAuthentication',
+                'dj_apis_allauth.jwt_auth.JWTCookieAuthentication',
             ],
         ),
     )
@@ -789,7 +785,7 @@ class APIBasicTests(TestsMixin, TestCase):
         self.assertEqual(['jwt-auth'], list(resp.cookies.keys()))
         token = resp.cookies.get('jwt-auth').value
         claims = decode_jwt(token, settings.SECRET_KEY, algorithms='HS256')
-        self.assertEqual(claims['user_id'], 1)
+        self.assertEqual(str(claims['user_id']), '1')
         self.assertEqual(claims['name'], 'person')
         self.assertEqual(claims['email'], 'person1@world.com')
         resp = self.get('/protected-view/')
@@ -802,7 +798,7 @@ class APIBasicTests(TestsMixin, TestCase):
     @override_settings(
         REST_FRAMEWORK=dict(
             DEFAULT_AUTHENTICATION_CLASSES=[
-                'dj_rest_auth.jwt_auth.JWTCookieAuthentication',
+                'dj_apis_allauth.jwt_auth.JWTCookieAuthentication',
             ],
         ),
     )
@@ -844,7 +840,7 @@ class APIBasicTests(TestsMixin, TestCase):
     @override_settings(
         REST_FRAMEWORK=dict(
             DEFAULT_AUTHENTICATION_CLASSES=[
-                'dj_rest_auth.jwt_auth.JWTCookieAuthentication',
+                'dj_apis_allauth.jwt_auth.JWTCookieAuthentication',
             ],
         ),
     )
@@ -898,7 +894,7 @@ class APIBasicTests(TestsMixin, TestCase):
     @override_settings(
         REST_FRAMEWORK=dict(
             DEFAULT_AUTHENTICATION_CLASSES=[
-                'dj_rest_auth.jwt_auth.JWTCookieAuthentication',
+                'dj_apis_allauth.jwt_auth.JWTCookieAuthentication',
             ],
         ),
     )
@@ -947,7 +943,7 @@ class APIBasicTests(TestsMixin, TestCase):
     @override_settings(
         REST_FRAMEWORK=dict(
             DEFAULT_AUTHENTICATION_CLASSES=[
-                'dj_rest_auth.jwt_auth.JWTCookieAuthentication',
+                'dj_apis_allauth.jwt_auth.JWTCookieAuthentication',
             ],
         ),
     )

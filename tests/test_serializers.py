@@ -1,19 +1,20 @@
+import re
+from unittest.mock import patch
 
-from allauth.socialaccount.providers.facebook.views import FacebookOAuth2Adapter
+import responses
 from allauth.socialaccount.models import SocialApp
+from allauth.socialaccount.providers.facebook.views import FacebookOAuth2Adapter
 from django.contrib.auth import get_user_model
-from django.urls import reverse
+from django.contrib.sites.models import Site
 from django.core.exceptions import ValidationError
 from django.test import TestCase, modify_settings, override_settings
-from django.contrib.sites.models import Site
+from django.urls import reverse
 from rest_framework.exceptions import ErrorDetail
 from rest_framework.test import APIRequestFactory, force_authenticate
-from unittest.mock import MagicMock
 
-from dj_apis_allauth.serializers import PasswordChangeSerializer, UserDetailsSerializer
 from dj_apis_allauth.registration.serializers import SocialLoginSerializer
 from dj_apis_allauth.registration.views import SocialLoginView
-
+from dj_apis_allauth.serializers import PasswordChangeSerializer, UserDetailsSerializer
 
 User = get_user_model()
 
@@ -25,7 +26,7 @@ def validate_is_lower(username: str):
 
 
 custom_username_validators = [validate_is_lower]
-validator_path = 'dj_apis_allauth.tests.test_serializers.custom_username_validators'
+validator_path = 'tests.test_serializers.custom_username_validators'
 
 
 class TestUserDetailsSerializer(TestCase):
@@ -84,26 +85,20 @@ class TestPasswordChangeSerializer(TestCase):
         cls.request_data = request_data
         cls.request = request
 
-    def test_custom_validation(self):
-        # Test custom validation success
-        PasswordChangeSerializer.custom_validation = MagicMock(return_value=True)
+    def _validate(self, **custom_validation):
         serializer = PasswordChangeSerializer(
             reverse("rest_password_change"),
             data=self.request_data
         )
-        serializer.validate(self.request_data)
-        PasswordChangeSerializer.custom_validation.assert_called_once_with(self.request_data)
-
-        # Test custom validation error
-        PasswordChangeSerializer.custom_validation = MagicMock(
-            side_effect=ValidationError("failed")
-        )
-        serializer = PasswordChangeSerializer(
-            reverse("rest_password_change"),
-            data=self.request_data
-        )
-        with self.assertRaisesMessage(ValidationError, "failed"):
+        with patch.object(PasswordChangeSerializer, 'custom_validation', **custom_validation) as mock:
             serializer.validate(self.request_data)
+        return mock
+
+    def test_custom_validation(self):
+        self._validate().assert_called_once_with(self.request_data)
+
+        with self.assertRaisesMessage(ValidationError, "failed"):
+            self._validate(side_effect=ValidationError("failed"))
 
 
 class TestSocialLoginSerializer(TestCase):
@@ -141,13 +136,19 @@ class TestSocialLoginSerializer(TestCase):
 
     def test_validate_no_adapter_class_present(self):
         dummy_view = SocialLoginView()
-        serializer = SocialLoginSerializer(data=self.request_data, context={'request': self.request, 'view': dummy_view})
+        serializer = SocialLoginSerializer(
+            data=self.request_data, context={'request': self.request, 'view': dummy_view},
+        )
         serializer.is_valid()
         self.assertDictEqual(serializer.errors, self.NO_ADAPTER_CLASS_PRESENT)
 
+    @responses.activate
     def test_http_error(self):
+        responses.get(re.compile(r'https://graph\.facebook\.com/'), status=400, json={})
         dummy_view = SocialLoginView()
         dummy_view.adapter_class = FacebookOAuth2Adapter
-        serializer = SocialLoginSerializer(data=self.request_data, context={'request': self.request, 'view': dummy_view})
+        serializer = SocialLoginSerializer(
+            data=self.request_data, context={'request': self.request, 'view': dummy_view},
+        )
         serializer.is_valid()
         self.assertDictEqual(serializer.errors, self.INCORRECT_VALUE)

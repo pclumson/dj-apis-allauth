@@ -1,26 +1,21 @@
-from django.shortcuts import render
-
-# Create your views here.
 from django.conf import settings
-from django.contrib.auth import get_user_model
+from django.contrib.auth import authenticate, get_user_model
 from django.contrib.auth import login as django_login
 from django.contrib.auth import logout as django_logout
-from django.core.exceptions import ObjectDoesNotExist
+from django.core.exceptions import ImproperlyConfigured, ObjectDoesNotExist
 from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django.utils.translation import gettext_lazy as _
 from django.views.decorators.debug import sensitive_post_parameters
 from rest_framework import status
-from rest_framework.generics import GenericAPIView, RetrieveUpdateAPIView
-from rest_framework.generics import CreateAPIView, GenericAPIView, ListAPIView
+from rest_framework.generics import CreateAPIView, GenericAPIView, RetrieveUpdateAPIView
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
-from rest_framework.views import APIView
 
 from .app_settings import api_settings
 from .models import get_token_model
+from .serializers import LoginSerializer, RegistraSerializer
 from .utils import jwt_encode
-from .serializers import *
 
 sensitive_post_parameters_m = method_decorator(
     sensitive_post_parameters(
@@ -29,67 +24,54 @@ sensitive_post_parameters_m = method_decorator(
 )
 
 
-
-
 class LoginView(GenericAPIView):
-    
+    """
+    Check the credentials and return the REST Token along with basic user info.
+
+    Accept the following POST parameters: username, password
+    """
     authentication_classes = ()
-
     permission_classes = ()
-
     serializer_class = LoginSerializer
+    throttle_scope = 'dj_apis_allauth'
 
-    def post(self, request,):
-        username = request.data.get("username")
-        password = request.data.get("password")
-        user = authenticate(username=username, password=password)
-        if user:
-            return Response({   "token": user.auth_token.key,
-                                'user_id': user.pk,
-                                'email': user.email,
+    @sensitive_post_parameters_m
+    def dispatch(self, *args, **kwargs):
+        return super().dispatch(*args, **kwargs)
 
+    def post(self, request, *args, **kwargs):
+        user = authenticate(
+            request,
+            username=request.data.get('username'),
+            password=request.data.get('password'),
+        )
+        if not user:
+            return Response({'error': 'Wrong Credentials'}, status=status.HTTP_400_BAD_REQUEST)
 
-                })
-        else:
-            return Response({"error": "Wrong Credentials"}, status=status.HTTP_400_BAD_REQUEST)
+        if 'allauth.account' in settings.INSTALLED_APPS:
+            LoginSerializer.validate_email_verification_status(user)
 
-
-
-
-
-
+        token_model = get_token_model()
+        if not token_model:
+            raise ImproperlyConfigured('LoginView requires `TOKEN_MODEL`; use JwtLoginView instead.')
+        token = api_settings.TOKEN_CREATOR(token_model, user, None)
+        return Response({'token': token.key, 'user_id': user.pk, 'email': user.email})
 
 
 class RegisterView(CreateAPIView):
+    """
+    Registers a new user.
+
+    Accepts the following POST parameters: username, email, password.
+    """
     authentication_classes = ()
-
     permission_classes = ()
-
     serializer_class = RegistraSerializer
-   
- # @sensitive_post_parameters_m
-    # def dispatch(self, *args, **kwargs):
-    #     return super().dispatch(*args, **kwargs)
+    throttle_scope = 'dj_apis_allauth'
 
-    def get_response_data(self, user):
-        if allauth_account_settings.EMAIL_VERIFICATION == \
-                allauth_account_settings.EmailVerificationMethod.MANDATORY:
-            return {'detail': _('Verification e-mail sent.')}
-
-        if api_settings.USE_JWT:
-            data = {
-                'user': user,
-                'access': self.access_token,
-                'refresh': self.refresh_token,
-            }
-            return api_settings.JWT_SERIALIZER(data, context=self.get_serializer_context()).data
-        elif self.token_model:
-            return api_settings.TOKEN_SERIALIZER(user.auth_token, context=self.get_serializer_context()).data
-        return None
-
-
-
-
+    @sensitive_post_parameters_m
+    def dispatch(self, *args, **kwargs):
+        return super().dispatch(*args, **kwargs)
 
 
 class JwtLoginView(GenericAPIView):
@@ -207,11 +189,8 @@ class LogoutView(GenericAPIView):
 
     def get(self, request, *args, **kwargs):
         if getattr(settings, 'ACCOUNT_LOGOUT_ON_GET', False):
-            response = self.logout(request)
-        else:
-            response = self.http_method_not_allowed(request, *args, **kwargs)
-
-        return self.finalize_response(request, response, *args, **kwargs)
+            return self.logout(request)
+        return self.http_method_not_allowed(request, *args, **kwargs)
 
     def post(self, request, *args, **kwargs):
         return self.logout(request)
@@ -265,18 +244,12 @@ class LogoutView(GenericAPIView):
                             response.status_code = status.HTTP_401_UNAUTHORIZED
 
                     token.blacklist()
-                except (TokenError, AttributeError, TypeError) as error:
-                    if hasattr(error, 'args'):
-                        if 'Token is blacklisted' in error.args or 'Token is invalid or expired' in error.args:
-                            response.data = {'detail': _(error.args[0])}
-                            response.status_code = status.HTTP_401_UNAUTHORIZED
-                        else:
-                            response.data = {'detail': _('An error has occurred.')}
-                            response.status_code = status.HTTP_500_INTERNAL_SERVER_ERROR
-
-                    else:
-                        response.data = {'detail': _('An error has occurred.')}
-                        response.status_code = status.HTTP_500_INTERNAL_SERVER_ERROR
+                except TokenError as error:
+                    response.data = {'detail': _(str(error))}
+                    response.status_code = status.HTTP_401_UNAUTHORIZED
+                except (AttributeError, TypeError):
+                    response.data = {'detail': _('An error has occurred.')}
+                    response.status_code = status.HTTP_500_INTERNAL_SERVER_ERROR
 
             elif not cookie_name:
                 message = _(
@@ -383,4 +356,3 @@ class PasswordChangeView(GenericAPIView):
         serializer.is_valid(raise_exception=True)
         serializer.save()
         return Response({'detail': _('New password has been saved.')})
-

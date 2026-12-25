@@ -1,52 +1,74 @@
 from django.conf import settings
 from django.contrib.auth import authenticate, get_user_model
-from django.contrib.auth.forms import SetPasswordForm, PasswordResetForm
+from django.contrib.auth.forms import PasswordResetForm, SetPasswordForm
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import transaction
 from django.urls import exceptions as url_exceptions
 from django.utils.encoding import force_str
 from django.utils.translation import gettext_lazy as _
 from rest_framework import exceptions, serializers
 from rest_framework.exceptions import ValidationError
-from rest_framework.authtoken.models import Token
-from django.contrib.auth import authenticate
 
 from .app_settings import api_settings
 
 if 'allauth' in settings.INSTALLED_APPS:
     from .forms import AllAuthPasswordResetForm
 
-from .models import TokenModel
+from .models import TokenModel, get_token_model
 
 # Get the UserModel
 UserModel = get_user_model()
 
 
-
 class RegistraSerializer(serializers.ModelSerializer):
+    """
+    Minimal registration: username, email and a single password.
+    """
 
     class Meta:
-        model = get_user_model()
-
+        model = UserModel
         fields = ('username', 'email', 'password')
+        extra_kwargs = {
+            'password': {'write_only': True, 'style': {'input_type': 'password'}},
+        }
 
-        extra_kwargs = {'password': {'write_only': True}}
+    def validate(self, attrs):
+        # Validated here rather than in `validate_password` so that validators
+        # comparing the password with the user's other attributes can work.
+        try:
+            validate_password(attrs['password'], user=UserModel(**attrs))
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError({'password': exc.messages}) from exc
+        return attrs
 
+    @transaction.atomic
     def create(self, validated_data):
-        user = UserModel(
-            email=validated_data['email'],
-            username=validated_data['username']
-        )
-        # if allauth_account_settings.EMAIL_VERIFICATION != \
-        #         allauth_account_settings.EmailVerificationMethod.MANDATORY:
-        #     if api_settings.USE_JWT:
-        #         self.access_token, self.refresh_token = jwt_encode(user)
-        #     elif self.token_model:
-        #         api_settings.TOKEN_CREATOR(self.token_model, user, serializer)
+        user = UserModel.objects.create_user(**validated_data)
 
-        user.set_password(validated_data['password'])
-        user.save()
-        Token.objects.create(user=user)
+        token_model = get_token_model()
+        if token_model:
+            api_settings.TOKEN_CREATOR(token_model, user, self)
+
+        if 'allauth.account' in settings.INSTALLED_APPS:
+            self._setup_email(user)
         return user
 
+    def _setup_email(self, user):
+        """
+        Register the address with allauth, so it can be verified. Without this
+        the user could never log in when e-mail verification is mandatory.
+        """
+        from allauth.account import app_settings as allauth_account_settings
+        from allauth.account.models import EmailAddress
+        from allauth.account.utils import setup_user_email
+
+        request = self.context['request']._request
+        setup_user_email(request, user, [])
+        if allauth_account_settings.EMAIL_VERIFICATION == allauth_account_settings.EmailVerificationMethod.MANDATORY:
+            address = EmailAddress.objects.filter(user=user).first()
+            if address:
+                address.send_confirmation(request, signup=True)
 
 
 class LoginSerializer(serializers.Serializer):
@@ -90,11 +112,12 @@ class LoginSerializer(serializers.Serializer):
         from allauth.account import app_settings as allauth_account_settings
 
         # Authentication through email
-        if allauth_account_settings.LOGIN_METHODS == allauth_account_settings.AuthenticationMethod.EMAIL:
+        login_methods = allauth_account_settings.LOGIN_METHODS
+        if login_methods == {allauth_account_settings.LoginMethod.EMAIL}:
             return self._validate_email(email, password)
 
         # Authentication through username
-        if allauth_account_settings.LOGIN_METHODS == allauth_account_settings.AuthenticationMethod.USERNAME:
+        if login_methods == {allauth_account_settings.LoginMethod.USERNAME}:
             return self._validate_username(username, password)
 
         # Authentication through either username or email
@@ -104,7 +127,7 @@ class LoginSerializer(serializers.Serializer):
         if email:
             try:
                 username = UserModel.objects.get(email__iexact=email).get_username()
-            except UserModel.DoesNotExist:
+            except (UserModel.DoesNotExist, UserModel.MultipleObjectsReturned):
                 pass
 
         if username:
@@ -126,9 +149,9 @@ class LoginSerializer(serializers.Serializer):
             # which does not exist. This is the solution for it. See issue #264.
             try:
                 return self.get_auth_user_using_allauth(username, email, password)
-            except url_exceptions.NoReverseMatch:
+            except url_exceptions.NoReverseMatch as exc:
                 msg = _('Unable to log in with provided credentials.')
-                raise exceptions.ValidationError(msg)
+                raise exceptions.ValidationError(msg) from exc
         return self.get_auth_user_using_orm(username, email, password)
 
     @staticmethod
@@ -141,7 +164,8 @@ class LoginSerializer(serializers.Serializer):
     def validate_email_verification_status(user, email=None):
         from allauth.account import app_settings as allauth_account_settings
         if (
-            allauth_account_settings.EMAIL_VERIFICATION == allauth_account_settings.EmailVerificationMethod.MANDATORY and not user.emailaddress_set.filter(email=user.email, verified=True).exists()
+            allauth_account_settings.EMAIL_VERIFICATION == allauth_account_settings.EmailVerificationMethod.MANDATORY
+            and not user.emailaddress_set.filter(email__iexact=user.email, verified=True).exists()
         ):
             raise serializers.ValidationError(_('E-mail is not verified.'))
 
@@ -159,7 +183,7 @@ class LoginSerializer(serializers.Serializer):
         self.validate_auth_user_status(user)
 
         # If required, is the email verified?
-        if 'dj_api_auth.registration' in settings.INSTALLED_APPS:
+        if 'allauth.account' in settings.INSTALLED_APPS:
             self.validate_email_verification_status(user, email=email)
 
         attrs['user'] = user
@@ -181,8 +205,11 @@ class UserDetailsSerializer(serializers.ModelSerializer):
     User model w/o password
     """
 
-    @staticmethod
-    def validate_username(username):
+    def validate_username(self, username):
+        if self.instance is not None and username == self.instance.get_username():
+            # Unchanged: allauth would report the user's own name as taken.
+            return username
+
         if 'allauth.account' not in settings.INSTALLED_APPS:
             # We don't need to call the all-auth
             # username validator unless its installed
@@ -275,7 +302,7 @@ class PasswordResetSerializer(serializers.Serializer):
         # Set some values to trigger the send_email method.
         opts = {
             'use_https': request.is_secure(),
-            'from_email': getattr(settings, 'DEFAULT_FROM_EMAIL'),
+            'from_email': settings.DEFAULT_FROM_EMAIL,
             'request': request,
             'token_generator': default_token_generator,
         }
@@ -314,8 +341,8 @@ class PasswordResetConfirmSerializer(serializers.Serializer):
         try:
             uid = force_str(uid_decoder(attrs['uid']))
             self.user = UserModel._default_manager.get(pk=uid)
-        except (TypeError, ValueError, OverflowError, UserModel.DoesNotExist):
-            raise ValidationError({'uid': [_('Invalid value')]})
+        except (TypeError, ValueError, OverflowError, UserModel.DoesNotExist) as exc:
+            raise ValidationError({'uid': [_('Invalid value')]}) from exc
 
         if not default_token_generator.check_token(self.user, attrs['token']):
             raise ValidationError({'token': [_('Invalid value')]})

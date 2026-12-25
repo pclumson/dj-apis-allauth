@@ -1,26 +1,8 @@
 import logging
-import os
-import sys
-
-
-PROJECT_ROOT = os.path.abspath(os.path.split(os.path.split(__file__)[0])[0])
-
 
 logging.disable(logging.CRITICAL)
-ROOT_URLCONF = 'urls'
+ROOT_URLCONF = 'tests.urls'
 STATIC_URL = '/static/'
-STATIC_ROOT = f'{PROJECT_ROOT}/staticserve'
-STATICFILES_DIRS = (
-    ('global', f'{PROJECT_ROOT}/static'),
-)
-UPLOADS_DIR_NAME = 'uploads'
-MEDIA_URL = f'/{UPLOADS_DIR_NAME}/'
-MEDIA_ROOT = os.path.join(PROJECT_ROOT, f'{UPLOADS_DIR_NAME}')
-
-IS_DEV = False
-IS_STAGING = False
-IS_PROD = False
-IS_TEST = 'test' in sys.argv or 'test_coverage' in sys.argv
 
 DATABASES = {
     'default': {
@@ -38,10 +20,8 @@ MIDDLEWARE = [
     'allauth.account.middleware.AccountMiddleware',
 ]
 
-# Adding for backwards compatibility for Django 1.8 tests
-MIDDLEWARE_CLASSES = MIDDLEWARE
-
 TEMPLATE_CONTEXT_PROCESSORS = [
+    'django.template.context_processors.request',
     'django.contrib.auth.context_processors.auth',
     'django.contrib.messages.context_processors.messages',
 ]
@@ -67,9 +47,6 @@ REST_FRAMEWORK = {
     ),
 }
 
-TEST_RUNNER = 'xmlrunner.extra.djangotestrunner.XMLTestRunner'
-TEST_OUTPUT_DIR = 'test-results'
-
 INSTALLED_APPS = [
     'django.contrib.messages',
     'django.contrib.admin',
@@ -85,17 +62,17 @@ INSTALLED_APPS = [
     'allauth.account',
     'allauth.socialaccount',
     'allauth.socialaccount.providers.facebook',
+    'allauth.socialaccount.providers.google',
     'allauth.socialaccount.providers.twitter',
 
     'rest_framework',
     'rest_framework.authtoken',
 
     'dj_apis_allauth',
-    
     'rest_framework_simplejwt.token_blacklist',
 ]
 
-SECRET_KEY = '38dh*skf8sjfhs287dh&^hd8&3hdg*j2&sd'
+SECRET_KEY = 'test-only-secret-key-that-is-long-enough'
 ACCOUNT_ACTIVATION_DAYS = 1
 # With the default rate limits of allauth only one email confirmation per 180s is supported
 ACCOUNT_RATE_LIMITS = {
@@ -111,3 +88,6 @@ AUTHENTICATION_BACKENDS = (
 )
 
 REST_AUTH = {}
+
+# Only here to keep the tests fast
+PASSWORD_HASHERS = ['django.contrib.auth.hashers.MD5PasswordHasher']

@@ -5,20 +5,23 @@ from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.generic import TemplateView
 from rest_framework import permissions
 from rest_framework.decorators import api_view
+from rest_framework.generics import GenericAPIView
 from rest_framework.response import Response
 from rest_framework.serializers import CharField
-from rest_framework.views import APIView
-from rest_framework.generics import GenericAPIView, RetrieveUpdateAPIView
 from rest_framework_simplejwt.views import TokenVerifyView
 
 from dj_apis_allauth.jwt_auth import get_refresh_view
+from dj_apis_allauth.registration.serializers import RegisterSerializer
 from dj_apis_allauth.registration.views import (
-    SocialAccountDisconnectView, SocialAccountListView, SocialConnectView,
-    SocialLoginView, RegisterView
+    RegisterView,
+    SocialAccountDisconnectView,
+    SocialAccountListView,
+    SocialConnectView,
+    SocialLoginView,
 )
-from dj_apis_allauth.serializers import *
 from dj_apis_allauth.social_serializers import (
-    TwitterConnectSerializer, TwitterLoginSerializer,
+    TwitterConnectSerializer,
+    TwitterLoginSerializer,
 )
 from dj_apis_allauth.urls import urlpatterns
 
@@ -97,7 +100,7 @@ def get_csrf_cookie(request):
 
 
 urlpatterns += [
-    re_path(r'^rest-registration/', include('dj_api_auth.urls')),
+    re_path(r'^rest-registration/', include('dj_apis_allauth.registration.urls')),
     re_path(r'^rest-registration-no-password/', NoPasswordRegisterView.as_view(), name="no_password_rest_register"),
     re_path(r'^test-admin/', include(django_urls)),
     re_path(

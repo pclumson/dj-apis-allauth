@@ -10,6 +10,16 @@ So I have started this project to help the Good cause of Open Source Software gr
 So anybody that uses this package and willing to help maintain it is more than welcom to fork it and make a pull request.
 Thanks.
 
+# What 3.0.0 improves
+
+The same requests, sent to 2.0.0 and to 3.0.0. See the [changelog](CHANGELOG.md) for the full list.
+
+![Responses of 2.0.0 and 3.0.0 to the same five requests](docs/images/before-after-3.0.0.png)
+
+Registration through allauth, which could not be imported in 2.0.0:
+
+![The registration endpoint in the browsable API](docs/images/registration-3.0.0.png)
+
 # The regular django api token with user's info
 
 
@@ -34,35 +44,83 @@ This is the token and user info
 
 
 ## Requirements
-- Django >= 4.2
 - Python >= 3.12
+- Django >= 5.2
+- django-allauth >= 65.11.2
 
 ## Quick Setup
 
 Install package
 
     pip install dj-apis-allauth
-    
-Add `dj_api_auth` app to INSTALLED_APPS in your django settings.py:
+
+Add the apps to `INSTALLED_APPS`, and allauth's middleware, in your django settings.py:
 
 ```python
-INSTALLED_APPS = (
+INSTALLED_APPS = [
     ...,
+    'django.contrib.sites',
+    'allauth',
+    'allauth.account',
+    'allauth.socialaccount',
     'rest_framework',
     'rest_framework.authtoken',
+    'dj_apis_allauth',
+]
+
+MIDDLEWARE = [
     ...,
-    'dj_apis_allauth'
-)
+    'allauth.account.middleware.AccountMiddleware',
+]
+
+SITE_ID = 1
 ```
-    
+
 Add URL patterns
 
 ```python
+from django.urls import include, path
+from django.views.generic import TemplateView
+
 urlpatterns = [
-    path('dj_apis_allauth/', include("dj_apis_allauth.urls")),
+    path('auth/', include('dj_apis_allauth.urls')),
+    # Optional: registration through allauth, with e-mail verification
+    path('auth/registration/', include('dj_apis_allauth.registration.urls')),
+    # Required by `password/reset/`: the page that the e-mailed link points to.
+    # It should POST uid, token and the new password to `password/reset/confirm/`
+    path(
+        'password-reset/<uidb64>/<token>/',
+        TemplateView.as_view(template_name='password_reset_confirm.html'),
+        name='password_reset_confirm',
+    ),
 ]
 ```
-    
+
+Then run `python manage.py migrate`.
+
+### Endpoints
+
+Relative to where you included `dj_apis_allauth.urls`:
+
+| Endpoint | Accepts |
+| --- | --- |
+| `login/` | username, password. Returns the token, user id and e-mail |
+| `jwt_login/` | username and/or email, password. Returns a JWT pair if `USE_JWT`, else the token |
+| `logout/` | |
+| `register/` | username, email, password |
+| `user/` | GET, PUT, PATCH |
+| `password/change/` | new_password1, new_password2 |
+| `password/reset/` | email |
+| `password/reset/confirm/` | uid, token, new_password1, new_password2 |
+| `token/verify/`, `token/refresh/` | Only if `USE_JWT` |
+
+And to `dj_apis_allauth.registration.urls`:
+
+| Endpoint | Accepts |
+| --- | --- |
+| `/` | username, email, password1, password2 |
+| `verify-email/` | key |
+| `resend-email/` | email |
 
 (Optional) Use Http-Only cookies
 
@@ -70,33 +128,21 @@ urlpatterns = [
 REST_AUTH = {
     'USE_JWT': True,
     'JWT_AUTH_COOKIE': 'jwt-auth',
+    'JWT_AUTH_REFRESH_COOKIE': 'jwt-refresh',
 }
 ```
 
-### Testing
+### Development
 
-Install required modules with `pip install -r  dj_apis_allauth/tests/requirements.txt`
+    python -m venv .venv && source .venv/bin/activate
+    pip install -e . --group dev    # needs pip 25.1 or later
 
-To run the tests within a virtualenv, run `python runtests.py` from the repository directory.
-The easiest way to run test coverage is with [`coverage`](https://pypi.org/project/coverage/),
-which runs the tests against all supported Django installs. To run the test coverage 
-within a virtualenv, run `coverage run ./runtests.py` from the repository directory then run `coverage report`.
+    python manage.py test
+    coverage run manage.py test && coverage report
+    ruff check .
 
-#### Tox
-
-Testing may also be done using [`tox`](https://pypi.org/project/tox/), which
-will run the tests against all supported combinations of Python and Django.
-
-Install tox, either globally or within a virtualenv, and then simply run `tox`
-from the repository directory. As there are many combinations, you may run them
-in [`parallel`](https://tox.readthedocs.io/en/latest/config.html#cmdoption-tox-p)
-using `tox --parallel`.
-
-The `tox.ini` includes an environment for testing code [`coverage`](https://pypi.org/project/coverage/)
-and you can run it and view this report with `tox -e coverage`.
-
-Linting may also be performed via [`flake8`](https://pypi.org/project/flake8/)
-by running `tox -e flake8`.
+or, with Poetry 2.2 or later, `poetry install` and `poetry run python manage.py test`.
+CI runs the tests against every supported combination of Python and Django.
 
 ### Documentation
 

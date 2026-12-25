@@ -1,7 +1,7 @@
 from allauth.socialaccount.providers.oauth2.client import OAuth2Error
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.db import IntegrityError
+from django.db import IntegrityError, transaction
 from django.http import HttpRequest, HttpResponseBadRequest
 from django.urls.exceptions import NoReverseMatch
 from django.utils.translation import gettext_lazy as _
@@ -18,10 +18,7 @@ try:
     from allauth.socialaccount.providers.base import AuthProcess
     from allauth.utils import get_username_max_length
 except ImportError:
-    raise ImportError('allauth needs to be added to INSTALLED_APPS.')
-
-
-User = get_user_model()
+    raise ImportError('allauth needs to be added to INSTALLED_APPS.') from None
 
 
 class SocialAccountSerializer(serializers.ModelSerializer):
@@ -76,10 +73,10 @@ class SocialLoginSerializer(serializers.Serializer):
                     viewname=adapter_class.provider_id + '_callback',
                     request=self._get_request(),
                 )
-            except NoReverseMatch:
+            except NoReverseMatch as ex:
                 raise serializers.ValidationError(
                     _('Define callback_url in view'),
-                )
+                ) from ex
 
     def validate(self, attrs):
         view = self.context.get('view')
@@ -121,8 +118,6 @@ class SocialLoginSerializer(serializers.Serializer):
                     _('Define client_class in view'),
                 )
 
-            provider = adapter.get_provider()
-            scope = provider.get_scope_from_request(request)
             client = self.client_class(
                 request,
                 app.client_id,
@@ -130,7 +125,6 @@ class SocialLoginSerializer(serializers.Serializer):
                 adapter.access_token_method,
                 adapter.access_token_url,
                 self.callback_url,
-                scope,
                 scope_delimiter=adapter.scope_delimiter,
                 headers=adapter.headers,
                 basic_auth=adapter.basic_auth,
@@ -162,8 +156,8 @@ class SocialLoginSerializer(serializers.Serializer):
             else:
                 login = self.get_social_login(adapter, app, social_token, token)
             ret = complete_social_login(request, login)
-        except HTTPError:
-            raise serializers.ValidationError(_('Incorrect value'))
+        except (HTTPError, OAuth2Error) as ex:
+            raise serializers.ValidationError(_('Incorrect value')) from ex
 
         if isinstance(ret, HttpResponseBadRequest):
             raise serializers.ValidationError(ret.content)
@@ -224,9 +218,70 @@ class SocialConnectSerializer(SocialConnectMixin, SocialLoginSerializer):
     pass
 
 
+def _signup_field_required(name):
+    return allauth_account_settings.SIGNUP_FIELDS.get(name, {}).get('required', False)
 
 
+class RegisterSerializer(serializers.Serializer):
+    """
+    Registration through allauth: username, email, password1 and password2.
+    """
+    username = serializers.CharField(
+        max_length=get_username_max_length(),
+        min_length=allauth_account_settings.USERNAME_MIN_LENGTH,
+        required=_signup_field_required('username'),
+    )
+    email = serializers.EmailField(required=_signup_field_required('email'))
+    password1 = serializers.CharField(write_only=True, style={'input_type': 'password'})
+    password2 = serializers.CharField(write_only=True, style={'input_type': 'password'})
 
+    def validate_username(self, username):
+        return get_adapter().clean_username(username)
+
+    def validate_email(self, email):
+        email = get_adapter().clean_email(email)
+        if allauth_account_settings.UNIQUE_EMAIL and email and EmailAddress.objects.is_verified(email):
+            raise serializers.ValidationError(
+                _('User is already registered with this e-mail address.'),
+            )
+        return email
+
+    def validate_password1(self, password):
+        return get_adapter().clean_password(password)
+
+    def validate(self, attrs):
+        if attrs['password1'] != attrs['password2']:
+            raise serializers.ValidationError(_("The two password fields didn't match."))
+        return attrs
+
+    def custom_signup(self, request, user):
+        """Override this method to store extra data on the new user"""
+
+    def get_cleaned_data(self):
+        return {
+            'username': self.validated_data.get('username', ''),
+            'password1': self.validated_data.get('password1', ''),
+            'email': self.validated_data.get('email', ''),
+        }
+
+    def save(self, request):
+        adapter = get_adapter()
+        user = adapter.new_user(request)
+        self.cleaned_data = self.get_cleaned_data()
+        user = adapter.save_user(request, user, self, commit=False)
+        if 'password1' in self.cleaned_data:
+            # Validate again now that there is a user to compare against
+            try:
+                adapter.clean_password(self.cleaned_data['password1'], user=user)
+            except DjangoValidationError as exc:
+                raise serializers.ValidationError(
+                    detail=serializers.as_serializer_error(exc),
+                ) from exc
+        with transaction.atomic():
+            user.save()
+            self.custom_signup(request, user)
+            setup_user_email(request, user, [])
+        return user
 
 
 class VerifyEmailSerializer(serializers.Serializer):
@@ -234,4 +289,4 @@ class VerifyEmailSerializer(serializers.Serializer):
 
 
 class ResendEmailVerificationSerializer(serializers.Serializer):
-    email = serializers.EmailField(required=allauth_account_settings.SIGNUP_FIELDS)
+    email = serializers.EmailField()

@@ -5,7 +5,6 @@ from django.urls import reverse
 
 from .app_settings import api_settings
 
-
 if 'allauth' in settings.INSTALLED_APPS:
     from allauth.account import app_settings as allauth_account_settings
     from allauth.account.adapter import get_adapter
@@ -43,7 +42,7 @@ class AllAuthPasswordResetForm(DefaultPasswordResetForm):
         """
         email = self.cleaned_data["email"]
         email = get_adapter().clean_email(email)
-        self.users = filter_users_by_email(email, is_active=True)
+        self.users = filter_users_by_email(email, is_active=True, prefer_verified=True)
         return self.cleaned_data["email"]
 
     def save(self, request, **kwargs):
@@ -52,12 +51,7 @@ class AllAuthPasswordResetForm(DefaultPasswordResetForm):
         token_generator = kwargs.get('token_generator', default_token_generator)
 
         for user in self.users:
-
             temp_key = token_generator.make_token(user)
-
-            # save it to the password reset model
-            # password_reset = PasswordReset(user=user, temp_key=temp_key)
-            # password_reset.save()
 
             # send the password reset email
             url_generator = kwargs.get('url_generator', default_url_generator)
@@ -72,9 +66,7 @@ class AllAuthPasswordResetForm(DefaultPasswordResetForm):
                 'token': temp_key,
                 'uid': uid,
             }
-            if (
-                allauth_account_settings.AUTHENTICATION_METHOD != allauth_account_settings.AuthenticationMethod.EMAIL
-            ):
+            if allauth_account_settings.LoginMethod.USERNAME in allauth_account_settings.LOGIN_METHODS:
                 context['username'] = user_username(user)
             get_adapter(request).send_mail(
                 'account/email/password_reset_key', email, context
