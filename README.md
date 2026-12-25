@@ -12,13 +12,13 @@ Thanks.
 
 # What 3.0.0 improves
 
-The same requests, sent to 2.0.0 and to 3.0.0. See the [changelog](CHANGELOG.md) for the full list.
+The same requests, sent to 2.0.0 and to 3.0.0. See the [changelog](https://github.com/pclumson/dj-apis-allauth/blob/main/CHANGELOG.md) for the full list.
 
-![Responses of 2.0.0 and 3.0.0 to the same five requests](docs/images/before-after-3.0.0.png)
+![Responses of 2.0.0 and 3.0.0 to the same five requests](https://raw.githubusercontent.com/pclumson/dj-apis-allauth/main/docs/images/before-after-3.0.0.png)
 
 Registration through allauth, which could not be imported in 2.0.0:
 
-![The registration endpoint in the browsable API](docs/images/registration-3.0.0.png)
+![The registration endpoint in the browsable API](https://raw.githubusercontent.com/pclumson/dj-apis-allauth/main/docs/images/registration-3.0.0.png)
 
 # The regular django api token with user's info
 
