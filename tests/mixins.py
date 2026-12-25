@@ -2,15 +2,11 @@ import json
 
 from django.conf import settings
 from django.test.client import MULTIPART_CONTENT, Client
+from django.urls import reverse
 from django.utils.encoding import force_str
 from rest_framework import permissions, status
 
 from dj_apis_allauth.app_settings import api_settings
-
-try:
-    from django.urls import reverse
-except ImportError:
-    from django.core.urlresolvers import reverse
 
 
 class CustomPermissionClass(permissions.BasePermission):

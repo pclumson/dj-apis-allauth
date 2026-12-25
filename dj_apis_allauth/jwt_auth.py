@@ -1,7 +1,6 @@
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
-from rest_framework import status
-from rest_framework import exceptions, serializers
+from rest_framework import exceptions, serializers, status
 from rest_framework.authentication import CSRFCheck
 from rest_framework_simplejwt.authentication import JWTAuthentication
 from rest_framework_simplejwt.serializers import TokenRefreshSerializer
@@ -68,11 +67,16 @@ def unset_jwt_cookies(response):
     if cookie_name:
         response.delete_cookie(cookie_name, samesite=cookie_samesite, domain=cookie_domain)
     if refresh_cookie_name:
-        response.delete_cookie(refresh_cookie_name, path=refresh_cookie_path, samesite=cookie_samesite, domain=cookie_domain)
+        response.delete_cookie(
+            refresh_cookie_name,
+            path=refresh_cookie_path,
+            samesite=cookie_samesite,
+            domain=cookie_domain,
+        )
 
 
 class CookieTokenRefreshSerializer(TokenRefreshSerializer):
-    refresh = serializers.CharField(required=False, help_text=_('WIll override cookie.'))
+    refresh = serializers.CharField(required=False, help_text=_('Will override cookie.'))
 
     def extract_refresh_token(self):
         request = self.context['request']

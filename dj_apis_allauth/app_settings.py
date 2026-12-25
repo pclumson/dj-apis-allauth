@@ -1,7 +1,6 @@
 from django.conf import settings
 from django.utils.translation import gettext_lazy as _
 from rest_framework.settings import APISettings as _APISettings
-from dj_apis_allauth.registration.serializers import *
 
 USER_SETTINGS = getattr(settings, "REST_AUTH", None)
 
@@ -26,10 +25,6 @@ DEFAULTS = {
 
     'REGISTER_SERIALIZER': 'dj_apis_allauth.registration.serializers.RegisterSerializer',
 
-    'MYREGISTER_SERIALIZER': 'dj_apis_allauth.registration.serializers.MyRegisterSerializer',
-
-    'SIGNUP_SERIALIZER': 'dj_apis_allauth.registration.serializers.SignupSerializer',
-
     'REGISTER_PERMISSION_CLASSES': ('rest_framework.permissions.AllowAny',),
 
     'TOKEN_MODEL': 'rest_framework.authtoken.models.Token',
@@ -43,7 +38,7 @@ DEFAULTS = {
     'LOGOUT_ON_PASSWORD_CHANGE': False,
 
     'SESSION_LOGIN': True,
-    
+
     'USE_JWT': False,
 
     'JWT_AUTH_COOKIE': None,
@@ -80,9 +75,16 @@ REMOVED_SETTINGS = []
 
 
 class APISettings(_APISettings):  # pragma: no cover
+    @property
+    def user_settings(self):
+        # The base class falls back to `REST_FRAMEWORK` when there are none
+        if not hasattr(self, '_user_settings'):
+            self._user_settings = getattr(settings, 'REST_AUTH', None) or {}
+        return self._user_settings
+
     def __check_user_settings(self, user_settings):
         from .utils import format_lazy
-        SETTINGS_DOC = 'https://dj_apis_allauth.readthedocs.io/en/latest/configuration.html'
+        SETTINGS_DOC = 'https://dj-apis-allauth.readthedocs.io/en/latest/'
 
         for setting in REMOVED_SETTINGS:
             if setting in user_settings:

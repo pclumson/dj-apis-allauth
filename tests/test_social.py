@@ -1,22 +1,23 @@
 import json
+import re
 
 import responses
 from allauth.socialaccount.models import SocialApp
-from allauth.socialaccount.providers.facebook.provider import GRAPH_API_URL
 from django.contrib.auth import get_user_model
 from django.contrib.sites.models import Site
 from django.test import TestCase
 from django.test.utils import override_settings
+from django.urls import reverse
 from rest_framework import status
 
 from .mixins import TestsMixin
 from .utils import override_api_settings
 
+# These differ between allauth releases
+FACEBOOK_ME_URL = re.compile(r'https://graph\.facebook\.com/v[\d.]+/me')
+TWITTER_VERIFY_URL = re.compile(r'https://api\.(twitter|x)\.com/1\.1/account/verify_credentials\.json')
 
-try:
-    from django.urls import reverse
-except ImportError:
-    from django.core.urlresolvers import reverse  # noqa
+
 
 
 @override_settings(ROOT_URLCONF='tests.urls')
@@ -52,7 +53,7 @@ class TestSocialAuth(TestsMixin, TestCase):
         site = Site.objects.get_current()
         social_app.sites.add(site)
         twitter_social_app.sites.add(site)
-        self.graph_api_url = GRAPH_API_URL + '/me'
+        self.graph_api_url = FACEBOOK_ME_URL
         self.twitter_url = 'http://twitter.com/foobarme'
 
     @responses.activate
@@ -118,7 +119,7 @@ class TestSocialAuth(TestsMixin, TestCase):
 
         responses.add(
             responses.GET,
-            'https://api.twitter.com/1.1/account/verify_credentials.json',
+            TWITTER_VERIFY_URL,
             body=json.dumps(resp_body),
             status=200,
             content_type='application/json',
@@ -159,7 +160,7 @@ class TestSocialAuth(TestsMixin, TestCase):
 
         responses.add(
             responses.GET,
-            'https://api.twitter.com/1.1/account/verify_credentials.json',
+            TWITTER_VERIFY_URL,
             body=json.dumps(resp_body),
             status=400,
             content_type='application/json',
@@ -184,7 +185,7 @@ class TestSocialAuth(TestsMixin, TestCase):
 
         responses.add(
             responses.GET,
-            'https://api.twitter.com/1.1/account/verify_credentials.json',
+            TWITTER_VERIFY_URL,
             body=json.dumps(resp_body),
             status=400,
             content_type='application/json',
@@ -208,7 +209,7 @@ class TestSocialAuth(TestsMixin, TestCase):
 
         responses.add(
             responses.GET,
-            'https://api.twitter.com/1.1/account/verify_credentials.json',
+            TWITTER_VERIFY_URL,
             body=json.dumps(resp_body),
             status=400,
             content_type='application/json',
@@ -226,7 +227,7 @@ class TestSocialAuth(TestsMixin, TestCase):
     @responses.activate
     @override_settings(
         ACCOUNT_EMAIL_VERIFICATION='mandatory',
-        ACCOUNT_EMAIL_REQUIRED=True,
+        ACCOUNT_SIGNUP_FIELDS=['email*', 'username*', 'password1*', 'password2*'],
         ACCOUNT_EMAIL_CONFIRMATION_HMAC=False,
     )
     @override_api_settings(SESSION_LOGIN=False)
@@ -341,8 +342,8 @@ class TestSocialConnectAuth(TestsMixin, TestCase):
         site = Site.objects.get_current()
         facebook_social_app.sites.add(site)
         twitter_social_app.sites.add(site)
-        self.graph_api_url = GRAPH_API_URL + '/me'
-        self.twitter_url = 'https://api.twitter.com/1.1/account/verify_credentials.json'
+        self.graph_api_url = FACEBOOK_ME_URL
+        self.twitter_url = TWITTER_VERIFY_URL
 
     @responses.activate
     def test_social_connect_no_auth(self):

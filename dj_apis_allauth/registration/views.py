@@ -1,8 +1,8 @@
 from allauth.account import app_settings as allauth_account_settings
 from allauth.account.adapter import get_adapter
-from allauth.account.utils import complete_signup
-from allauth.account.views import *
 from allauth.account.models import EmailAddress
+from allauth.account.utils import complete_signup
+from allauth.account.views import ConfirmEmailView
 from allauth.socialaccount import signals
 from allauth.socialaccount.adapter import get_adapter as get_social_adapter
 from allauth.socialaccount.models import SocialAccount
@@ -14,97 +14,30 @@ from rest_framework.exceptions import MethodNotAllowed, NotFound
 from rest_framework.generics import CreateAPIView, GenericAPIView, ListAPIView
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
-from rest_framework.views import APIView
 
 from dj_apis_allauth.app_settings import api_settings
 from dj_apis_allauth.models import TokenModel
-from dj_apis_allauth.registration.serializers import *
-
-# (
-#     SocialAccountSerializer, SocialConnectSerializer, SocialLoginSerializer,
-#     VerifyEmailSerializer, ResendEmailVerificationSerializer
-# )
+from dj_apis_allauth.registration.serializers import (
+    ResendEmailVerificationSerializer,
+    SocialAccountSerializer,
+    SocialConnectSerializer,
+    SocialLoginSerializer,
+    VerifyEmailSerializer,
+)
 from dj_apis_allauth.utils import jwt_encode
-from dj_apis_allauth.views import LoginView
-
+from dj_apis_allauth.views import JwtLoginView
 
 sensitive_post_parameters_m = method_decorator(
     sensitive_post_parameters('password1', 'password2'),
 )
 
 
+class RegisterView(CreateAPIView):
+    """
+    Registers a new user.
 
-# class SignupView(CreateAPIView):
-#     """
-#     Registers a new user.
-
-#     Accepts the following POST parameters: username, email, password1, password2.
-#     """
-#     serializer_class = api_settings.SIGNUP_SERIALIZER
-#     permission_classes = api_settings.REGISTER_PERMISSION_CLASSES
-#     token_model = TokenModel
-#     throttle_scope = 'dj_api_auth'
-
-#     @sensitive_post_parameters_m
-#     def dispatch(self, *args, **kwargs):
-#         return super().dispatch(*args, **kwargs)
-
-#     def get_response_data(self, user):
-#         if allauth_account_settings.EMAIL_VERIFICATION == \
-#                 allauth_account_settings.EmailVerificationMethod.MANDATORY:
-#             return {'detail': _('Verification e-mail sent.')}
-
-#         if api_settings.USE_JWT:
-#             data = {
-#                 'user': user,
-#                 'access': self.access_token,
-#                 'refresh': self.refresh_token,
-#             }
-#             return api_settings.JWT_SERIALIZER(data, context=self.get_serializer_context()).data
-#         elif self.token_model:
-#             return api_settings.TOKEN_SERIALIZER(user.auth_token, context=self.get_serializer_context()).data
-#         return None
-
-#     def create(self, request, *args, **kwargs):
-#         serializer = self.get_serializer(data=request.data)
-#         serializer.is_valid(raise_exception=True)
-#         user = self.perform_create(serializer)
-#         headers = self.get_success_headers(serializer.data)
-#         data = self.get_response_data(user)
-
-#         if data:
-#             response = Response(
-#                 data,
-#                 status=status.HTTP_201_CREATED,
-#                 headers=headers,
-#             )
-#         else:
-#             response = Response(status=status.HTTP_204_NO_CONTENT, headers=headers)
-
-#         return response
-
-#     def perform_create(self, serializer):
-#         user = serializer.save(self.request)
-#         if allauth_account_settings.EMAIL_VERIFICATION != \
-#                 allauth_account_settings.EmailVerificationMethod.MANDATORY:
-#             if api_settings.USE_JWT:
-#                 self.access_token, self.refresh_token = jwt_encode(user)
-#             elif self.token_model:
-#                 api_settings.TOKEN_CREATOR(self.token_model, user, serializer)
-
-#         complete_signup(
-#             self.request._request, user,
-#             allauth_account_settings.EMAIL_VERIFICATION,
-#             None,
-#         )
-#         return user
-
-
-
-
-
-class MyRegisterView(CreateAPIView):
-
+    Accepts the following POST parameters: username, email, password1, password2.
+    """
     serializer_class = api_settings.REGISTER_SERIALIZER
     permission_classes = api_settings.REGISTER_PERMISSION_CLASSES
     token_model = TokenModel
@@ -164,154 +97,9 @@ class MyRegisterView(CreateAPIView):
         )
         return user
 
-    # """
-    # Registers a new user.
 
-    # Accepts the following POST parameters: username, email, password1, password2.
-    # """
-    # serializer_class = api_settings.MYREGISTER_SERIALIZER
-    # permission_classes = api_settings.REGISTER_PERMISSION_CLASSES
-    # token_model = TokenModel
-    # throttle_scope = 'dj_api_auth'
-
-    # def post(self, request):
-    #     serializer = MyRegisterSerializer(data=request.data)
-    #     if serializer.is_valid():
-    #         serializer.save()
-    #         return Response({'detail': 'User created successfully'}, status=status.HTTP_201_CREATED)
-    #     return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
-
-
-    # @sensitive_post_parameters_m
-    # def dispatch(self, *args, **kwargs):
-    #     return super().dispatch(*args, **kwargs)
-
-    # def get_response_data(self, user):
-    #     if allauth_account_settings.EMAIL_VERIFICATION == \
-    #             allauth_account_settings.EmailVerificationMethod.MANDATORY:
-    #         return {'detail': _('Verification e-mail sent.')}
-
-    #     if api_settings.USE_JWT:
-    #         data = {
-    #             'user': user,
-    #             'access': self.access_token,
-    #             'refresh': self.refresh_token,
-    #         }
-    #         return api_settings.JWT_SERIALIZER(data, context=self.get_serializer_context()).data
-        
-    #     elif (self.token_model):
-
-    #         return api_settings.TOKEN_SERIALIZER(user.auth_token, context=self.get_serializer_context()).data
-        
-    #     return None
-
-    # def create(self, request, *args, **kwargs):
-    #     serializer = self.get_serializer(data=request.data)
-    #     serializer.is_valid(raise_exception=True)
-    #     user = self.perform_create(serializer)
-    #     headers = self.get_success_headers(serializer.data)
-    #     data = self.get_response_data(user)
-
-    #     if data:
-    #         response = Response(
-    #             data,
-    #             status=status.HTTP_201_CREATED,
-    #             headers=headers,
-    #         )
-    #     else:
-    #         response = Response(status=status.HTTP_204_NO_CONTENT, headers=headers)
-
-    #     return response
-
-    # def perform_create(self, serializer):
-    #     user = serializer.save(self.request)
-    #     if allauth_account_settings.EMAIL_VERIFICATION != \
-    #             allauth_account_settings.EmailVerificationMethod.MANDATORY:
-    #         if api_settings.USE_JWT:
-    #             self.access_token, self.refresh_token = jwt_encode(user)
-    #         elif self.token_model:
-    #             api_settings.TOKEN_CREATOR(self.token_model, user, serializer)
-
-    #     complete_signup(
-    #         self.request._request, user,
-    #         allauth_account_settings.EMAIL_VERIFICATION,
-    #         None,
-    #     )
-        
-    #     return user
-
-
-
-
-class RegisterView(CreateAPIView):
-
-    """
-    Registers a new user.
-
-    Accepts the following POST parameters: username, email, password1, password2.
-    """
-
-    authentication_classes = ()
-    permission_classes = ()
-
-    serializer_class = api_settings.REGISTER_SERIALIZER
-    # permission_classes = api_settings.REGISTER_PERMISSION_CLASSES
-    token_model = TokenModel
-    throttle_scope = 'dj_apis_allauth'
-
-    @sensitive_post_parameters_m
-    def dispatch(self, *args, **kwargs):
-        return super().dispatch(*args, **kwargs)
-
-    def get_response_data(self, user):
-        if allauth_account_settings.EMAIL_VERIFICATION == \
-                allauth_account_settings.EmailVerificationMethod.MANDATORY:
-            return {'detail': _('Verification e-mail sent.')}
-
-        if api_settings.USE_JWT:
-            data = {
-                'user': user,
-                'access': self.access_token,
-                'refresh': self.refresh_token,
-            }
-            return api_settings.JWT_SERIALIZER(data, context=self.get_serializer_context()).data
-        elif self.token_model:
-            return api_settings.TOKEN_SERIALIZER(user.auth_token, context=self.get_serializer_context()).data
-        return None
-
-    def create(self, request, *args, **kwargs):
-        serializer = self.get_serializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        user = self.perform_create(serializer)
-        headers = self.get_success_headers(serializer.data)
-        data = self.get_response_data(user)
-
-        if data:
-            response = Response(
-                data,
-                status=status.HTTP_201_CREATED,
-                headers=headers,
-            )
-        else:
-            response = Response(status=status.HTTP_204_NO_CONTENT, headers=headers)
-
-        return response
-
-    def perform_create(self, serializer):
-        user = serializer.save(self.request)
-        if allauth_account_settings.EMAIL_VERIFICATION != \
-                allauth_account_settings.EmailVerificationMethod.MANDATORY:
-            if api_settings.USE_JWT:
-                self.access_token, self.refresh_token = jwt_encode(user)
-            elif self.token_model:
-                api_settings.TOKEN_CREATOR(self.token_model, user, serializer)
-
-        complete_signup(
-            self.request._request, user,
-            allauth_account_settings.EMAIL_VERIFICATION,
-            None,
-        )
-        return user
+# Kept so that existing imports of the former name continue to work.
+MyRegisterView = RegisterView
 
 
 class VerifyEmailView(GenericAPIView, ConfirmEmailView):
@@ -322,9 +110,12 @@ class VerifyEmailView(GenericAPIView, ConfirmEmailView):
     """
     permission_classes = (AllowAny,)
     allowed_methods = ('POST', 'OPTIONS', 'HEAD')
+    serializer_class = VerifyEmailSerializer
 
-    def get_serializer(self, *args, **kwargs):
-        return VerifyEmailSerializer(*args, **kwargs)
+    def get_object(self):
+        # GenericAPIView comes first in the MRO, but it's allauth's lookup by
+        # `kwargs['key']` that is needed here.
+        return ConfirmEmailView.get_object(self)
 
     def get(self, *args, **kwargs):
         raise MethodNotAllowed('GET')
@@ -338,7 +129,7 @@ class VerifyEmailView(GenericAPIView, ConfirmEmailView):
         return Response({'detail': _('ok')}, status=status.HTTP_200_OK)
 
 
-class ResendEmailVerificationView(GenericAPIView):
+class ResendEmailVerificationView(CreateAPIView):
     """
     Resends another email to an unverified email.
 
@@ -352,14 +143,14 @@ class ResendEmailVerificationView(GenericAPIView):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
-        email = self.get_queryset().filter(**serializer.validated_data).first()
+        email = self.get_queryset().filter(email__iexact=serializer.validated_data['email']).first()
         if email and not email.verified:
             email.send_confirmation(request)
 
         return Response({'detail': _('ok')}, status=status.HTTP_200_OK)
 
 
-class SocialLoginView(LoginView):
+class SocialLoginView(JwtLoginView):
     """
     class used for social authentications
     example usage for facebook with access_token
@@ -388,7 +179,7 @@ class SocialLoginView(LoginView):
         get_adapter(self.request).login(self.request, self.user)
 
 
-class SocialConnectView(LoginView):
+class SocialConnectView(JwtLoginView):
     """
     class used for social account linking
 

@@ -1,31 +1,26 @@
 # Configuration file for the Sphinx documentation builder.
 
+import tomllib
+from pathlib import Path
+
 # -- Project information
 
 project = 'DJ-APIS-ALLAUTH'
 copyright = '2025, pclumson'
 author = 'Prince Clumson-Eklu'
 
-release = '1.0'
-version = '1.0.0'
+with open(Path(__file__).parents[2] / 'pyproject.toml', 'rb') as f:
+    release = version = tomllib.load(f)['project']['version']
 
 # -- General configuration
 
 extensions = [
-    'sphinx.ext.duration',
-    'sphinx.ext.doctest',
-    'sphinx.ext.autodoc',
-    'sphinx.ext.autosummary',
     'sphinx.ext.intersphinx',
 ]
 
 intersphinx_mapping = {
     'python': ('https://docs.python.org/3/', None),
-    'sphinx': ('https://www.sphinx-doc.org/en/master/', None),
 }
-intersphinx_disabled_domains = ['std']
-
-templates_path = ['_templates']
 
 # -- Options for HTML output
 

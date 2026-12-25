@@ -1,8 +1,13 @@
-__title__ = 'dj_api_auth'
-__description__ = 'Authentication and Registration in Django Rest Framework.'
-__url__ = 'http://github.com/pclumson/dj_apis_allauth'
-__version__ = '1.0.0'
-__author__ = '@pclumson https://github.com/pclumson'
-__author_email__ = 'sierralustra.com.senate390@passfwd.com'
+from importlib.metadata import PackageNotFoundError, version
+
+__title__ = 'dj-apis-allauth'
+__description__ = 'Secure API Endpoints Authentication with Django REST Framework'
+__url__ = 'https://github.com/pclumson/dj-apis-allauth'
+__author__ = 'Prince Clumson-Eklu'
 __license__ = 'MIT'
-__copyright__ = 'Copyright 2025 @pclumson https://github.com/pclumson'
+
+try:
+    # pyproject.toml is the single source of truth for the version.
+    __version__ = version('dj-apis-allauth')
+except PackageNotFoundError:  # running from a source tree that isn't installed
+    __version__ = '0.0.0'
